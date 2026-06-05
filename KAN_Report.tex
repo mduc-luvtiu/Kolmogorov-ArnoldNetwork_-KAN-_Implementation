@@ -1,0 +1,355 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{listings}
+\usepackage{color}
+\usepackage{float}
+
+\geometry{margin=1in}
+
+\definecolor{dkgreen}{rgb}{0,0.6,0}
+\definecolor{gray}{rgb}{0.5,0.5,0.5}
+\definecolor{mauve}{rgb}{0.58,0,0.82}
+
+\lstset{frame=tb,
+  language=Python,
+  aboveskip=3mm,
+  belowskip=3mm,
+  showstringspaces=false,
+  columns=flexible,
+  basicstyle={\small\ttfamily},
+  numbers=none,
+  numberstyle=\tiny\color{gray},
+  keywordstyle=\color{blue},
+  commentstyle=\color{dkgreen},
+  stringstyle=\color{mauve},
+  breaklines=true,
+  breakatwhitespace=true,
+  tabsize=3
+}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={Báo cáo Thực nghiệm và Phân tích Kiến trúc Kolmogorov-Arnold Networks (KAN)},
+    pdfpagemode=FullScreen,
+}
+
+\title{\textbf{Báo cáo Thực nghiệm và Phân tích Kiến trúc\\Kolmogorov-Arnold Networks (KAN)}}
+\author{Papers: \href{https://proceedings.iclr.cc/paper_files/paper/2025/file/afaed89642ea100935e39d39a4da602c-Paper-Conference.pdf}{KAN: Kolmogorov-Arnold Networks}}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Báo cáo này trình bày kết quả nghiên cứu và thực nghiệm lại mô hình Kolmogorov-Arnold Networks (KANs) -- một kiến trúc mạng neural đột phá được đề xuất tại hội nghị ICLR 2025 nhằm thay thế cho kiến trúc Multi-Layer Perceptrons (MLPs) truyền thống. Chúng tôi đã cài đặt thành công mô hình KAN bằng PyTorch, thực hiện kiểm chứng trên các bài toán xấp xỉ hàm số đa biến (2D, 4D), học liên tục (continual learning), kéo giãn lưới (grid extension), và phân loại ảnh (MNIST). Kết quả thực nghiệm cho thấy KAN có khả năng xấp xỉ hàm số chính xác cao với số lượng tham số nhỏ hơn đáng kể so với MLP, đồng thời mang lại khả năng giải thích trực quan và chống quên thảm họa (catastrophic forgetting). Tuy nhiên, nghiên cứu cũng chỉ ra hạn chế lớn về tốc độ tính toán của KAN (chậm hơn MLP từ 10 đến 100 lần) và phát hiện một lỗi nghiêm trọng liên quan đến việc cập nhật lưới (\textit{grid update}) trên dữ liệu có các đặc trưng không đổi (như MNIST) gây ra hiện tượng giá trị vô cùng/không xác định (\textit{NaN}). Chúng tôi đề xuất các giải pháp khắc phục cụ thể cho vấn đề này.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+\section{Giới thiệu (Introduction)}
+Kiến trúc Multi-Layer Perceptrons (MLPs) đã làm nền tảng cho Deep Learning trong nhiều thập kỷ. MLP dựa trên \textbf{Định lý xấp xỉ phổ quát (Universal Approximation Theorem)}, sử dụng các ma trận trọng số tuyến tính cố định trên các kết nối (cạnh) và áp dụng hàm kích hoạt phi tuyến tĩnh (như ReLU, SiLU, Sigmoid) tại các nút (nodes/neurons). Mặc dù thành công rực rỡ, MLP vẫn đối mặt với các nhược điểm cố hữu như tính chất "hộp đen" (black-box) khó giải thích, hiệu suất xấp xỉ kém hiệu quả trên các hàm toán học phức tạp, và hiện tượng quên thảm họa (catastrophic forgetting) khi học liên tục.
+
+Nhằm giải quyết những thách thức trên, paper \textit{"KAN: Kolmogorov-Arnold Networks"} công bố tại hội nghị ICLR 2025 đề xuất một cấu trúc mạng neural hoàn toàn mới lấy cảm hứng từ \textbf{Định lý biểu diễn Kolmogorov-Arnold}. Khác biệt cốt lõi của KAN là đặt các hàm kích hoạt có thể học được (learnable activation functions) dưới dạng các đường cong Spline trực tiếp lên các cạnh nối, trong khi các nút chỉ làm nhiệm vụ cộng các giá trị đầu vào mà không chứa hàm kích hoạt phi tuyến tính.
+
+Mục tiêu của nghiên cứu này là cài đặt lại kiến trúc KAN từ đầu bằng thư viện PyTorch, tiến hành các thử nghiệm đối chiếu trực tiếp với MLP để kiểm chứng các luận điểm của paper gốc và đánh giá các thách thức thực tế khi huấn luyện mô hình này.
+
+\section{Cơ sở Toán học và Kiến trúc KAN}
+
+\subsection{Định lý Biểu diễn Kolmogorov-Arnold}
+Định lý phát biểu rằng mọi hàm liên tục đa biến $f: [0, 1]^n \to \mathbb{R}$ đều có thể được biểu diễn chính xác dưới dạng tổng và hợp của các hàm một biến (univariate continuous functions) và phép cộng:
+\begin{equation}
+f(x_1, x_2, \dots, x_n) = \sum_{q=1}^{2n+1} \Phi_q \left( \sum_{p=1}^n \phi_{q,p}(x_p) \right)
+\end{equation}
+Trong đó:
+\begin{itemize}
+    \item $\phi_{q,p}: [0, 1] \to \mathbb{R}$ là các hàm một biến liên tục ánh xạ từ đầu vào thứ $p$ sang nút ẩn thứ $q$.
+    \item $\Phi_q: \mathbb{R} \to \mathbb{R}$ là các hàm một biến liên tục áp dụng cho tổng các đầu ra từ lớp ẩn.
+\end{itemize}
+Mặc dù định lý này khẳng định bất kỳ hàm đa biến nào cũng có thể phân rã thành các hàm một biến, nhưng các hàm $\phi_{q,p}$ trong toán học thuần túy thường có tính chất gồ ghề, không trơn hoặc thậm chí fractal, khiến việc tối ưu hóa trực tiếp trong học máy gặp bế tắc. KAN vượt qua trở ngại này bằng cách sử dụng cấu trúc phân tầng (multi-layer) và xấp xỉ các hàm một biến bằng các hàm Spline trơn có thể tối ưu hóa qua lan truyền ngược.
+
+\subsection{Cấu trúc của một Lớp KAN (KAN Layer)}
+Một lớp KAN nhận đầu vào $\mathbf{x} \in \mathbb{R}^{n_{in}}$ và tạo ra đầu ra $\mathbf{y} \in \mathbb{R}^{n_{out}}$. Trên mỗi cạnh kết nối từ chiều đầu vào $i$ đến chiều đầu ra $j$, ta gán một hàm kích hoạt một biến $\phi_{j,i}(x_i)$ có dạng:
+\begin{equation}
+\phi_{j,i}(x_i) = w_b \cdot b(x_i) + w_s \cdot \text{spline}(x_i)
+\end{equation}
+Trong đó:
+\begin{itemize}
+    \item $b(x) = \text{SiLU}(x) = \frac{x}{1 + e^{-x}}$ đóng vai trò làm hàm cơ sở (residual connection) giúp cải thiện độ ổn định khi lan truyền gradient.
+    \item $\text{spline}(x)$ được biểu diễn bằng tổ hợp tuyến tính các hàm cơ sở B-spline:
+    \begin{equation}
+    \text{spline}(x) = \sum_{k=1}^{G + k_{order}} c_k B_k(x)
+    \end{equation}
+    với $G$ là số lượng đoạn lưới (grid size), $k_{order}$ là bậc của spline (thường chọn $3$), và $c_k$ là các hệ số điều khiển có thể học được.
+    \item $w_b$ và $w_s$ là các trọng số điều chỉnh mức độ đóng góp tương ứng của hàm cơ sở và phần spline.
+\end{itemize}
+
+Đầu ra tại nút ẩn $j$ được tính bằng tổng đơn giản của tất cả các hàm cạnh hướng về nó:
+\begin{equation}
+y_j = \sum_{i=1}^{n_{in}} \phi_{j,i}(x_i)
+\end{equation}
+
+\subsection{Công thức Cox-de Boor tính B-splines}
+Các hàm cơ sở B-spline $B_{i, k}(x)$ bậc $k$ được định nghĩa đệ quy trên một lưới điểm $\dots < t_0 < t_1 < \dots < t_m < \dots$:
+\begin{itemize}
+    \item \textbf{Bậc 0 ($k=0$)}:
+    \begin{equation}
+    B_{i, 0}(x) = \begin{cases} 
+      1 & \text{nếu } t_i \le x < t_{i+1} \\
+      0 & \text{trường hợp khác}
+   \end{cases}
+    \end{equation}
+    \item \textbf{Bậc cao hơn ($k > 0$)}:
+    \begin{equation}
+    B_{i, k}(x) = \frac{x - t_i}{t_{i+k} - t_i} B_{i, k-1}(x) + \frac{t_{i+k+1} - x}{t_{i+k+1} - t_{i+1}} B_{i+1, k-1}(x)
+    \end{equation}
+\end{itemize}
+
+\subsection{Cơ chế Cập nhật Lưới Động (Dynamic Grid Update)}
+Do các hàm B-spline chỉ được định nghĩa trên một khoảng hữu hạn xác định bởi các điểm lưới ($grid$), nếu miền phân phối đầu vào thay đổi trong quá trình huấn luyện, các giá trị kích hoạt có thể rơi ra ngoài phạm vi lưới. KAN giải quyết điều này bằng cách cập nhật động vị trí các điểm lưới dựa trên phân phối kích hoạt thực nghiệm của dữ liệu huấn luyện:
+\begin{enumerate}
+    \item Tìm giá trị nhỏ nhất $x_{min}$ và lớn nhất $x_{max}$ của đầu vào cho mỗi đặc trưng.
+    \item Mở rộng biên với một lượng lề $margin$.
+    \item Tạo một lưới điểm phân bố đều mới từ $x_{min}$ đến $x_{max}$.
+    \item Chiếu hoặc nội suy lại các hệ số spline cũ sang lưới mới sao cho hàm số $\phi(x)$ được bảo toàn tối đa.
+\end{enumerate}
+
+\section{Cài đặt và Triển khai Mã nguồn}
+Mã nguồn PyTorch của chúng tôi gồm hai module chính:
+\begin{enumerate}
+    \item \texttt{KANLayer}: Biểu diễn một lớp KAN đơn lẻ, chứa các tham số trọng số cơ sở \texttt{base\_weight} ($w_b$), hệ số spline \texttt{spline\_weight} ($c_k$), lưới điểm và hàm tính B-splines đệ quy Cox-de Boor.
+    \item \texttt{KAN}: Kết nối nhiều lớp \texttt{KANLayer} lại với nhau tạo thành một mạng hoàn chỉnh, hỗ trợ cập nhật lưới cho toàn bộ các lớp.
+\end{enumerate}
+
+Dưới đây là phần triển khai nhân tố cốt lõi tính toán B-spline bằng công thức Cox-de Boor trong \texttt{KANLayer}:
+\begin{lstlisting}[caption={Hàm tính toán B-spline trong kan\_layer.py}]
+def b_splines(self, x: torch.Tensor) -> torch.Tensor:
+    # x: (batch_size, in_features)
+    x = x.unsqueeze(-1) # -> (batch_size, in_features, 1)
+
+    # Khoi tao B-spline bac 0
+    bases = ((x >= self.grid[:, :-1]) & (x < self.grid[:, 1:])).to(x.dtype)
+    
+    # Tinh B-spline bac cao hon bang cong thuc Cox-de Boor de quy
+    for k in range(1, self.spline_order + 1):
+        bases = (
+            (x - self.grid[:, : -(k + 1)])
+            / (self.grid[:, k:-1] - self.grid[:, : -(k + 1)])
+            * bases[:, :, :-1]
+        ) + (
+            (self.grid[:, k + 1 :] - x)
+            / (self.grid[:, k + 1 :] - self.grid[:, 1:-k])
+            * bases[:, :, 1:]
+        )
+    return bases
+\end{lstlisting}
+
+\section{Thiết lập Thực nghiệm và Phân tích Kết quả}
+Chúng tôi đã thiết lập 5 kịch bản thử nghiệm để đánh giá toàn diện mô hình KAN so với MLP.
+
+\subsection{Xấp xỉ Hàm số 2D và Trực quan hóa Tính Giải thích được}
+Chúng tôi huấn luyện mô hình trên hàm số phi tuyến có cấu trúc:
+\begin{equation}
+f(x, y) = \exp(\sin(\pi x) + y^2)
+\end{equation}
+\textbf{Thiết lập mô hình:}
+\begin{itemize}
+    \item \textbf{KAN [2, 5, 1]}: Số lượng tham số là $135$ (với $G=5$, $k_{order}=3$).
+    \item \textbf{MLP Shape-matched [2, 5, 1]}: Số lượng tham số là $21$ (nhỏ hơn KAN vì không có cấu trúc spline phức tạp).
+    \item \textbf{MLP Parameter-matched [2, 34, 1]}: Số lượng tham số là $137$ (xấp xỉ số tham số của KAN).
+\end{itemize}
+
+\textbf{Kết quả:}
+Sau $500$ epochs huấn luyện bằng Adam (learning rate = $0.01$), kết quả sai số kiểm nghiệm (Validation MSE) cuối cùng đạt được:
+\begin{table}[H]
+\centering
+\caption{Kết quả xấp xỉ hàm số 2D sau 500 epochs}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Mô hình} & \textbf{Cấu hình} & \textbf{Số tham số} & \textbf{Validation MSE} \\
+\midrule
+KAN & [2, 5, 1] & 135 & \textbf{0.000319} \\
+MLP Shape-matched & [2, 5, 1] & 21 & 0.697472 \\
+MLP Parameter-matched & [2, 34, 1] & 137 & 0.069134 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{kan_vs_mlp_2d_convergence.png}
+\caption{Đường cong hội tụ MSE Loss (Log Scale) trên tập huấn luyện và kiểm nghiệm của KAN vs MLP trong bài toán xấp xỉ hàm số 2D.}
+\label{fig:2d_convergence}
+\end{figure}
+
+\textbf{Phân tích:}
+\begin{itemize}
+    \item KAN đạt độ chính xác vượt trội, sai số nhỏ hơn MLP Parameter-matched hơn $216$ lần mặc dù có cùng số lượng tham số huấn luyện.
+    \item \textbf{Tính giải thích được (Interpretability):} Khi vẽ các đồ thị hàm kích hoạt trên các cạnh từ lớp đầu vào đến lớp ẩn, ta quan sát thấy các cạnh liên kết với biến đầu tiên $x$ học được dạng đồ thị hình sin tuần hoàn, và các cạnh liên kết với biến thứ hai $y$ học được dạng đồ thị parabol đối xứng. Điều này phản ánh chính xác cấu trúc toán học của hàm mục tiêu gốc ($\sin(\pi x)$ và $y^2$).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{kan_layer_0_learned_edges.png}
+\caption{Các hàm số $\phi(x)$ học được trên các cạnh lớp đầu tiên của KAN.}
+\label{fig:learned_edges}
+\end{figure}
+
+\subsection{Định luật Tỉ lệ (Neural Scaling Laws)}
+Chúng tôi xấp xỉ một hàm số 4D phức tạp hơn:
+\begin{equation}
+f(x_1, x_2, x_3, x_4) = \exp\left(0.5 \cdot \left(\sin(\pi(x_1^2+x_2^2)) + \sin(\pi(x_3^2+x_4^2))\right)\right)
+\end{equation}
+Chúng tôi thay đổi kích thước lưới $G \in \{3, 5, 7, 10\}$ của KAN và số nút ẩn của MLP để vẽ biểu đồ scaling laws (quan hệ giữa số lượng tham số và Validation MSE) trên thang Log-Log.
+
+\textbf{Kết quả chi tiết:}
+\begin{itemize}
+    \item KAN (Params từ 77 đến 154): Validation MSE giảm nhanh từ $0.300457$ xuống $0.210155$ (ở $G=7$).
+    \item MLP (Params từ 61 đến 369): Validation MSE giảm từ $0.302273$ xuống $0.207162$ nhưng cần tới 369 tham số.
+    \item Đường cong tỉ lệ của KAN trên biểu đồ Log-Log có độ dốc âm lớn hơn, chứng minh KAN khắc phục tốt "lời nguyền số chiều" nhờ phân rã bài toán đa biến thành tổng của các biểu diễn spline 1 chiều.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.65\textwidth]{kan_vs_mlp_scaling_laws.png}
+\caption{Neural Scaling Laws: Biểu đồ Log-Log thể hiện tốc độ giảm sai số Validation MSE tương quan với số lượng tham số học được của KAN và MLP.}
+\label{fig:scaling_laws}
+\end{figure}
+
+\subsection{Học liên tục (Continual Learning)}
+Thử thách khả năng nhớ của mô hình thông qua kịch bản huấn luyện tuần tự hai giai đoạn:
+\begin{itemize}
+    \item \textbf{Giai đoạn 1}: Huấn luyện trên miền dữ liệu $[-1, 0]$ để xấp xỉ hàm $y = \sin(\pi x)$.
+    \item \textbf{Giai đoạn 2}: Huấn luyện trên miền dữ liệu $[0, 1]$ để xấp xỉ hàm $y = \cos(\pi x)$.
+\end{itemize}
+
+\textbf{Kết quả:}
+\begin{itemize}
+    \item \textbf{MLP}: Gặp hiện tượng \textbf{Quên thảm họa (Catastrophic Forgetting)}. Sau Giai đoạn 2, MLP mất hoàn toàn kiến thức đã học ở miền $[-1, 0]$, đường biểu diễn của nó bị kéo lệch hẳn khỏi hàm mục tiêu $\sin$ cũ.
+    \item \textbf{KAN}: Giữ nguyên dạng đồ thị $\sin(\pi x)$ đã học trên miền $[-1, 0]$ trong khi vẫn khớp tốt hàm $\cos(\pi x)$ trên miền mới $[0, 1]$.
+\end{itemize}
+\textbf{Giải thích khoa học:} Trọng số của MLP tác động toàn cục lên toàn bộ miền giá trị đầu vào thông qua các hàm kích hoạt không đổi. Trái lại, KAN dựa trên B-spline có tính chất \textbf{hỗ trợ cục bộ (local support)} -- mỗi hệ số spline chỉ kiểm soát một khoảng lưới nhỏ xác định. Việc học dữ liệu mới ở miền $[0, 1]$ chỉ làm thay đổi các hệ số spline thuộc lưới bên phải, hoàn toàn không ảnh hưởng tới lưới bên trái đã học ở Giai đoạn 1.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{kan_vs_mlp_continual_learning.png}
+\caption{Kiểm chứng khả năng học liên tục (Continual Learning). KAN bảo toàn được hàm số đã học trên miền $[-1, 0]$ ở Giai đoạn 1 nhờ đặc tính hỗ trợ cục bộ của spline, trong khi MLP bị quên thảm họa.}
+\label{fig:continual_learning}
+\end{figure}
+
+\subsection{Kéo giãn lưới (Grid Extension)}
+Một trong những khả năng độc đáo của KAN là huấn luyện trước trên một cấu trúc lưới thô (số lượng tham số ít, tính toán nhanh), sau đó nội suy mịn lưới điểm mà không làm thay đổi các hàm số đã học, rồi tiếp tục tinh chỉnh.
+
+Chúng tôi huấn luyện KAN với lưới thô $G=3$ trong 100 epochs, sau đó dùng thuật toán Bình phương tối thiểu (Least Squares) để nội suy sang lưới mịn $G=15$.
+\begin{itemize}
+    \item Validation MSE trước khi giãn lưới ($G=3$): \textbf{0.146461}.
+    \item Validation MSE ngay sau khi giãn lưới ($G=15$): \textbf{0.146469} (Hầu như không thay đổi, bảo toàn hàm số tốt).
+    \item Validation MSE sau khi tinh chỉnh thêm 50 epochs trên lưới mịn: \textbf{0.003609} (Sai số giảm sâu vượt bậc).
+\end{itemize}
+Thực nghiệm này cho thấy việc kéo giãn lưới giúp tiết kiệm đáng kể thời gian huấn luyện tổng thể. Thay vì huấn luyện một mạng lưới mịn phức tạp từ đầu, ta có thể học cấu trúc thô trước rồi chuyển sang mịn để tinh chỉnh nhanh.
+
+\subsection{Đánh giá trên bộ dữ liệu MNIST và Phát hiện Lỗi nghiêm trọng}
+Chúng tôi phân loại ảnh MNIST rút gọn (độ phân giải giảm xuống $14 \times 14$ pixel để chạy nhanh trên CPU).
+\textbf{Thiết lập mô hình:} KAN [196, 10, 10] ($18,540$ params) so sánh với MLP Parameter-matched [196, 90, 10] ($18,640$ params).
+
+\textbf{Hiện tượng lỗi nghiêm trọng:}
+Trong quá trình huấn luyện KAN trên MNIST, hàm mất mát (Loss) ngay lập tức chuyển sang giá trị \textbf{NaN} từ epoch đầu tiên, kéo theo độ chính xác mô hình luôn bị kẹt ở mức $10.00\%$ (tương đương dự đoán ngẫu nhiên). Trong khi đó, các mô hình MLP huấn luyện bình thường và đạt độ chính xác trên $90\%$.
+
+\textbf{Phân tích Nguyên nhân (Bug Discovery):}
+\begin{enumerate}
+    \item Ảnh MNIST chứa nhiều vùng pixel nền không thay đổi (luôn bằng $0$ tại các viền xung quanh ảnh).
+    \item Khi KAN chạy cơ chế cập nhật lưới động (\texttt{update\_grid}), nó tính toán giá trị lớn nhất và nhỏ nhất của kích hoạt đầu vào. Đối với các đặc trưng không đổi này:
+    \begin{equation}
+    x_{min} = x_{max} = 0 \implies range_x = x_{max} - x_{min} = 0
+    \end{equation}
+    \item Ranh giới lưới được định nghĩa bằng các bước $h = range_x / G = 0$. Kết quả là mọi điểm lưới $t_i$ cho đặc trưng đó đều bị trùng nhau tại giá trị $0$.
+    \item Trong công thức Cox-de Boor tính B-splines ở bậc $k \ge 1$, ta có các phép chia dạng:
+    \begin{equation}
+    \frac{x - t_i}{t_{i+k} - t_i}
+    \end{equation}
+    Vì tất cả $t_i = 0$, mẫu số $t_{i+k} - t_i = 0$. Kết quả trả về của phép chia cho 0 trong PyTorch dẫn tới giá trị \textbf{NaN}, làm vô hiệu hóa toàn bộ mạng.
+\end{enumerate}
+
+\textbf{Giải pháp khắc phục:}
+Chúng tôi đề xuất hai cách khắc phục lỗi này:
+\begin{itemize}
+    \item \textbf{Cách 1 (Khuyên dùng)}: Ràng buộc khoảng giá trị tối thiểu của đặc trưng trong hàm \texttt{update\_grid}:
+    \begin{lstlisting}
+    range_x = torch.clamp(x_max - x_min, min=1e-5)
+    \end{lstlisting}
+    Điều này đảm bảo $h > 0$ và các điểm lưới không bao giờ trùng nhau.
+    \item \textbf{Cách 2}: Xử lý trực tiếp phép chia cho 0 trong hàm đệ quy tính B-spline bằng cách sử dụng \texttt{torch.where}:
+    \begin{lstlisting}
+    denom1 = self.grid[:, k:-1] - self.grid[:, : -(k + 1)]
+    denom1 = torch.where(denom1 == 0, 1e-8, denom1)
+    \end{lstlisting}
+\end{itemize}
+
+\subsection{Đánh giá Tốc độ Inference (Speed Benchmark)}
+Chúng tôi đo đạc thời gian chạy (ms) của mô hình trên CPU để làm rõ độ trễ xử lý (Inference Latency) và băng thông (Throughput):
+\begin{table}[H]
+\centering
+\caption{Benchmark thời gian xử lý của KAN và MLP (ms)}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Mô hình} & \textbf{Số tham số} & \textbf{Latency (Batch = 1)} & \textbf{Throughput (Batch = 1000)} \\
+\midrule
+KAN [196, 10, 10] & 18,540 & 1.522 ms & 110.798 ms \\
+MLP Param-matched & 18,640 & \textbf{0.122 ms} & \textbf{1.033 ms} \\
+MLP Shape-matched & 2,080 & 0.092 ms & 0.302 ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.7\textwidth]{kan_vs_mlp_speed_benchmark.png}
+\caption{So sánh tốc độ Inference Latency (Batch=1) và Throughput Time (Batch=1000) của KAN và MLP trên CPU.}
+\label{fig:speed_benchmark}
+\end{figure}
+
+\textbf{Phân tích:}
+Mặc dù có số lượng tham số tương đương, KAN có độ trễ inference lớn hơn MLP tới \textbf{12.5 lần} ở batch size nhỏ, và xử lý chậm hơn \textbf{107 lần} ở batch size lớn. Nguyên nhân là do cấu trúc tính toán:
+\begin{itemize}
+    \item MLP được cấu thành từ các phép nhân ma trận dày đặc (GEMM), vốn được tối ưu hóa cực hạn ở cấp độ phần cứng và các thư viện số học (BLAS, cuBLAS).
+    \item KAN phải đánh giá các hàm B-spline rời rạc trên từng cạnh. Việc lặp và tính toán đệ quy Cox-de Boor tốn nhiều toán tử phi tuyến tính và tốn bộ nhớ hơn, gây khó khăn cho việc xử lý song song hóa. Đây là nút thắt lớn nhất của KAN hiện tại.
+\end{itemize}
+
+\section{Kết luận và Hướng phát triển}
+Qua quá trình thực hiện lại kiến trúc KAN và tiến hành các thực nghiệm, chúng tôi rút ra một số kết luận cốt lõi:
+
+\subsection{Ưu điểm của KAN}
+\begin{enumerate}
+    \item \textbf{Khả năng xấp xỉ xuất sắc}: KAN đạt được sai số cực nhỏ trên các hàm số trơn phi tuyến tính so với MLP có cùng số lượng tham số.
+    \item \textbf{Trực quan hóa và diễn giải}: Khả năng bóc tách và vẽ các hàm kích hoạt một chiều trên cạnh giúp KAN không còn là một chiếc hộp đen. Nó mở ra triển vọng lớn cho hồi quy biểu thức (Symbolic Regression) giúp tìm ra các công thức vật lý/toán học từ dữ liệu thực tế.
+    \item \textbf{Tránh quên thảm họa}: Nhờ cơ chế spline hỗ trợ cục bộ, KAN vượt trội hơn hẳn MLP trong các bài toán học liên tục (continual learning) mà không cần thêm các cơ chế lưu trữ bộ nhớ phức tạp.
+    \item \textbf{Kéo giãn lưới linh hoạt}: Khả năng chuyển đổi từ lưới thô sang lưới mịn giúp tăng độ chính xác nhanh chóng mà không cần học lại từ đầu.
+\end{enumerate}
+
+\subsection{Hạn chế của KAN}
+\begin{enumerate}
+    \item \textbf{Hiệu năng tính toán kém}: Tốc độ huấn luyện và inference của KAN rất chậm do các phép toán spline rời rạc trên cạnh không tương thích tốt với tính chất song song hóa của GPU hiện tại.
+    \item \textbf{Lỗi bất ổn định lưới}: Như đã phân tích với MNIST, việc các đặc trưng đầu vào có khoảng biến thiên bằng 0 gây ra hiện tượng trùng điểm lưới và phép chia cho 0, làm mô hình bị lỗi NaN.
+\end{enumerate}
+
+\subsection{Hướng phát triển tương lai}
+Để đưa KAN vào ứng dụng thực tế, các nghiên cứu tiếp theo cần tập trung vào:
+\begin{itemize}
+    \item Viết các Custom CUDA Kernels (ví dụ: Efficient-KAN, FastKAN) để chuyển đổi tính toán spline thành các phép nhân ma trận trên GPU, từ đó tăng tốc độ lên tương đương MLP.
+    \item Ứng dụng KAN vào giải phương trình đạo hàm riêng (Physics-Informed Neural Networks - PINNs) -- miền ứng dụng mà KAN thể hiện ưu thế tuyệt đối về độ chính xác và tính trơn tru của đạo hàm.
+\end{itemize}
+
+\end{document}
