@@ -24,7 +24,7 @@ Trong đó:
 - $\text{SiLU}(x) = \frac{x}{1 + e^{-x}}$ đóng vai trò là đường kết nối dư cơ bản (residual connection).
 - $\text{spline}(x)$ được biểu diễn bằng tổ hợp tuyến tính của các hàm cơ sở **B-splines** trên một lưới điểm (grid points).
 
-Chi tiết phân tích lý thuyết có thể đọc thêm tại [@KAN_analysis.md](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/KAN_analysis.md).
+Chi tiết phân tích lý thuyết có thể đọc thêm tại [KAN_analysis.md](KAN_analysis.md).
 
 ---
 
@@ -32,18 +32,18 @@ Chi tiết phân tích lý thuyết có thể đọc thêm tại [@KAN_analysis.
 
 Dưới đây là sơ đồ các tệp tin trong dự án:
 
-*   [kan_layer.py](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan_layer.py): Triển khai lớp nơ-ron đơn lẻ [KANLayer](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan_layer.py#L5-L10). Chứa thuật toán Cox-de Boor tính toán hàm cơ sở B-spline bậc cao và cơ chế cập nhật lưới động [update_grid](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan_layer.py#L130-L157) theo phân phối dữ liệu đầu vào.
-*   [kan.py](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan.py): Lớp mô hình [KAN](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan.py#L5-L8) hoàn chỉnh, kết nối các lớp [KANLayer](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan_layer.py) theo chuỗi tuần tự.
-*   [test_kan.py](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/test_kan.py): Chương trình thử nghiệm huấn luyện mô hình KAN trên một hàm 2D đơn giản để kiểm tra tính đúng đắn của logic lan truyền xuôi và lan truyền ngược.
-*   [generate_notebook.py](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/generate_notebook.py): Script sinh tự động tệp Jupyter Notebook [KAN_Paper_Analysis.ipynb](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/KAN_Paper_Analysis.ipynb) chứa đầy đủ mã nguồn huấn luyện và trực quan hóa toàn bộ 7 phần thực nghiệm so sánh.
-*   [KAN_analysis.md](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/KAN_analysis.md): Tệp phân tích tóm tắt lý thuyết, ưu nhược điểm cốt lõi của Kolmogorov-Arnold Networks.
-*   [pyproject.toml](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/pyproject.toml): Định nghĩa cấu hình môi trường phát triển và các thư viện phụ thuộc (`torch`, `numpy`, `matplotlib`, `pypdf`, v.v.).
+*   [kan_layer.py](kan_layer.py): Triển khai lớp nơ-ron đơn lẻ [KANLayer](kan_layer.py#L5-L10). Chứa thuật toán Cox-de Boor tính toán hàm cơ sở B-spline bậc cao và cơ chế cập nhật lưới động [update_grid](kan_layer.py#L130-L157) theo phân phối dữ liệu đầu vào.
+*   [kan.py](kan.py): Lớp mô hình [KAN](kan.py#L5-L8) hoàn chỉnh, kết nối các lớp [KANLayer](kan_layer.py) theo chuỗi tuần tự.
+*   [test_kan.py](test_kan.py): Chương trình thử nghiệm huấn luyện mô hình KAN trên một hàm 2D đơn giản để kiểm tra tính đúng đắn của logic lan truyền xuôi và lan truyền ngược.
+*   [generate_notebook.py](generate_notebook.py): Script sinh tự động tệp Jupyter Notebook [KAN_Paper_Analysis.ipynb](KAN_Paper_Analysis.ipynb) chứa đầy đủ mã nguồn huấn luyện và trực quan hóa toàn bộ 7 phần thực nghiệm so sánh.
+*   [KAN_analysis.md](KAN_analysis.md): Tệp phân tích tóm tắt lý thuyết, ưu nhược điểm cốt lõi của Kolmogorov-Arnold Networks.
+*   [pyproject.toml](pyproject.toml): Định nghĩa cấu hình môi trường phát triển và các thư viện phụ thuộc (`torch`, `numpy`, `matplotlib`, `pypdf`, v.v.).
 
 ---
 
 ## 📊 Các Thực Nghiệm & Kết Quả Đạt Được
 
-Toàn bộ các thực nghiệm được thiết kế và chạy trực quan trong tệp notebook [KAN_Paper_Analysis.ipynb](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/KAN_Paper_Analysis.ipynb). Các đồ thị kết quả đầu ra bao gồm:
+Toàn bộ các thực nghiệm được thiết kế và chạy trực quan trong tệp notebook [KAN_Paper_Analysis.ipynb](KAN_Paper_Analysis.ipynb). Các đồ thị kết quả đầu ra bao gồm:
 
 ### 1. Xấp xỉ hàm số 2D & Khả năng giải thích (Interpretability)
 *   **Mục tiêu**: Xấp xỉ hàm phi tuyến phức tạp: $f(x, y) = \exp(\sin(\pi x) + y^2)$.
@@ -54,30 +54,30 @@ Toàn bộ các thực nghiệm được thiết kế và chạy trực quan tro
 *   **Kết quả**: KAN vượt trội về mặt độ chính xác hội tụ (MSE Loss thấp hơn hẳn) so với cả hai phiên bản MLP.
 *   **Tính trực quan**: Đồ thị vẽ các cạnh học được trong mô hình KAN chỉ ra rõ ràng: Nhánh liên kết đầu vào thứ nhất ($x$) tự động học được dạng hình sóng $\sin(\pi x)$, nhánh đầu vào thứ hai ($y$) học được dạng Parabol $y^2$. Mạng KAN không còn là một hộp đen (black-box).
 
-![Đồ thị hội tụ xấp xỉ 2D](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan_vs_mlp_2d_convergence.png)
-![Đồ thị hàm số học được trên cạnh](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan_layer_0_learned_edges.png)
+![Đồ thị hội tụ xấp xỉ 2D](kan_vs_mlp_2d_convergence.png)
+![Đồ thị hàm số học được trên cạnh](kan_layer_0_learned_edges.png)
 
 ### 2. Định luật tỉ lệ (Neural Scaling Laws)
 *   **Mục tiêu**: Đo lường tốc độ suy giảm sai số kiểm nghiệm (Validation MSE) tương ứng với số lượng tham số trên hàm 4D phức tạp.
 *   **Kết quả**: Trên biểu đồ Log-Log, đường cong sai số của KAN có độ dốc âm lớn hơn MLP đáng kể. Điều này minh chứng KAN có tốc độ hội tụ và hiệu suất sử dụng tham số vượt trội khi nâng quy mô mô hình (Scaling laws tốt hơn, vượt qua Lời nguyền số chiều).
 
-![Định luật tỉ lệ KAN vs MLP](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan_vs_mlp_scaling_laws.png)
+![Định luật tỉ lệ KAN vs MLP](kan_vs_mlp_scaling_laws.png)
 
 ### 3. Học liên tục & Hiện tượng quên thảm họa (Continual Learning)
 *   **Mục tiêu**: Huấn luyện Phase 1 trên miền $[-1, 0]$ (học hàm $\sin(\pi x)$), sau đó huấn luyện tiếp Phase 2 trên miền $[0, 1]$ (học hàm $\cos(\pi x)$).
 *   **Kết quả**: MLP bị **quên thảm họa** hoàn toàn kiến thức của Phase 1 ngay sau khi sang Phase 2. Ngược lại, KAN giữ nguyên chính xác hàm số đã học ở miền bên trái nhờ cơ chế giá đỡ spline cục bộ (local support B-spline).
 
-![Thực nghiệm học liên tục](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan_vs_mlp_continual_learning.png)
+![Thực nghiệm học liên tục](kan_vs_mlp_continual_learning.png)
 
 ### 4. Kéo giãn lưới (Grid Extension)
-*   **Mục tiêu**: Khởi tạo và huấn luyện nhanh KAN trên lưới thô ($G=3$) sau đó nội suy lưới mịn ($G=15$) bằng phương pháp bình phương tối thiểu ([least squares](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/generate_notebook.py#L577)).
+*   **Mục tiêu**: Khởi tạo và huấn luyện nhanh KAN trên lưới thô ($G=3$) sau đó nội suy lưới mịn ($G=15$) bằng phương pháp bình phương tối thiểu ([least squares](generate_notebook.py#L577)).
 *   **Kết quả**: Sai số sau khi nội suy lưới mịn lập tức được giữ vững mà không thay đổi bản chất hàm số. Sau khi tinh chỉnh thêm vài epoch trên lưới mịn, sai số giảm cực kỳ nhanh chóng. Phương pháp này giúp tiết kiệm lượng lớn tài nguyên so với huấn luyện lưới mịn ngay từ đầu.
 
 ### 5. Đánh giá tốc độ tính toán (Speed Benchmark) trên MNIST
 *   **Mục tiêu**: Đo độ trễ (Latency - Batch size 1) và băng thông (Throughput - Batch size 1000) trên tập dữ liệu phân loại chữ số viết tay MNIST.
 *   **Kết quả**: Đây là hạn chế lớn nhất của KAN ở thời điểm hiện tại. KAN chậm hơn MLP từ **10 đến 50 lần**. Nguyên nhân do việc tính toán đệ quy Cox-de Boor của các spline trên từng cạnh tiêu tốn rất nhiều tài nguyên tính toán phi tuyến tính rời rạc, không thể tối ưu hóa bằng phép nhân ma trận song song ở mức phần cứng giống như MLP.
 
-![Đồ thị benchmark tốc độ](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/kan_vs_mlp_speed_benchmark.png)
+![Đồ thị benchmark tốc độ](kan_vs_mlp_speed_benchmark.png)
 
 ---
 
@@ -88,7 +88,7 @@ Toàn bộ các thực nghiệm được thiết kế và chạy trực quan tro
 *   Khuyên dùng công cụ quản lý package hiện đại: [uv](https://github.com/astral-sh/uv)
 
 ### 2. Cài đặt các thư viện phụ thuộc
-Sử dụng `uv` để cài đặt nhanh chóng các thư viện được định nghĩa trong [pyproject.toml](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/pyproject.toml):
+Sử dụng `uv` để cài đặt nhanh chóng các thư viện được định nghĩa trong [pyproject.toml](pyproject.toml):
 ```bash
 uv pip install -e .
 ```
@@ -109,7 +109,7 @@ pip install -r requirements.txt
     ```bash
     python generate_notebook.py
     ```
-    Lệnh này sẽ tạo ra file Jupyter Notebook có tên [KAN_Paper_Analysis.ipynb](file:///d:/FPTU/Summer2025_S7/DAT302m/research_paper/KAN_Paper_Analysis.ipynb). Bạn có thể mở file này bằng VS Code hoặc Jupyter Lab/Notebook để chạy trực quan toàn bộ các thực nghiệm và phân tích so sánh chi tiết.
+    Lệnh này sẽ tạo ra file Jupyter Notebook có tên [KAN_Paper_Analysis.ipynb](KAN_Paper_Analysis.ipynb). Bạn có thể mở file này bằng VS Code hoặc Jupyter Lab/Notebook để chạy trực quan toàn bộ các thực nghiệm và phân tích so sánh chi tiết.
 
 ---
 
